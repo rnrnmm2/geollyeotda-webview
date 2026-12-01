@@ -52,7 +52,7 @@
   }
 
   function render(s) {
-    var views = { 'updown-setup': viewUpdown, 'quiz-setup': viewQuiz, 'race-pick': viewPick, 'race-run': viewRace, 'wheel-run': viewWheel };
+    var views = { 'updown-setup': viewUpdown, 'quiz-setup': viewQuiz, 'race-pick': viewPick, 'race-run': viewRace, 'wheel-run': viewWheel, 'trap-play': viewTrap };
     (views[s.view] || viewNone)(s);
   }
 
@@ -85,7 +85,8 @@
       el('h1', { text: '🔢 업다운 출제' }),
       el('p', { class: 'muted', text: '숫자는 나만 볼 수 있어요. 채팅방에는 공개되지 않아요.' }),
       el('div', { class: 'card' }, [
-        el('label', { for: 'max', text: '범위 (1 ~ 몇까지?)' }), max,
+        el('label', { for: 'max', text: '범위 (1 ~ 몇까지?) · 클수록 어려워요' }), max,
+        el('p', { class: 'muted', text: '범위는 맞히는 사람들에게 알려주지 않아요. UP/DOWN만 알려줘요.' }),
         el('label', { for: 'secret', text: '비밀 숫자' }), secret,
         go, out,
       ]),
@@ -250,38 +251,94 @@
     play();
   }
 
+  // 같은 입력이면 항상 같은 값을 내는 난수 (모든 참가자 화면에서 연출이 똑같이 보이도록)
+  function seeded(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /* 구슬 레이스: 핀볼처럼 범퍼에 부딪혀 튕기고, 스프링에 튕겨 올라갔다 다시 떨어진다.
+     도착 순서(결과)는 서버가 정해 둔 것이고, 화면은 그 순서대로 도착하도록 연출만 한다. */
   function viewMarble(s) {
     var n = s.icons.length;
-    var cv = makeCanvas(320, 480);
+    var W = 320, H = 540;
+    var cv = makeCanvas(W, H);
     var rank = {};
     s.order.forEach(function (idx, r) { rank[idx] = r; });
-    var tf = function (idx) { return 5 + rank[idx] * (8 / Math.max(1, n - 1)); };
-    var phase = s.icons.map(function () { return Math.random() * 6.28; });
-    var total = 5 + 8 + 0.8;
+    var seed = s.order.reduce(function (acc, v) { return (acc * 31 + v + 7) >>> 0; }, 17);
+    var tf = function (idx) { return 6 + rank[idx] * (9 / Math.max(1, n - 1)); };
+    var total = 6 + 9 + 1.2;
+    var TOP = 28, BOT = H - 74;
+    var bumpers = [[70, 110], [160, 90], [250, 110], [115, 190], [205, 190], [55, 275], [160, 290], [265, 275], [105, 380], [215, 380]];
+    var BR = 17;
     var pegs = [];
-    for (var row = 0; row < 9; row++) for (var col = 0; col < 8; col++) pegs.push([(col + (row % 2 ? 0.5 : 0.1) + 0.45) * 40, 70 + row * 36]);
+    for (var row = 0; row < 11; row++) for (var col = 0; col < 8; col++) pegs.push([22 + col * 40 + (row % 2 ? 20 : 0), 58 + row * 38]);
+    var script = s.icons.map(function (_, i) {
+      var rnd = seeded(seed + i * 977);
+      var bounces = [];
+      var count = 1 + (rnd() < 0.75 ? 1 : 0);
+      for (var k = 0; k < count; k++) bounces.push({ at: 0.14 + rnd() * 0.4 + k * 0.22, w: 0.07 + rnd() * 0.05, a: 0.12 + rnd() * 0.12 });
+      return { phase: rnd() * 6.28, amp: 24 + rnd() * 20, freq: 4 + rnd() * 4, bounces: bounces };
+    });
+    var flash = bumpers.map(function () { return -9; });
     var tail = el('div');
+
+    function pos(i, t) {
+      var u = clamp01(t / tf(i)), sc = script[i];
+      var up = 0;
+      sc.bounces.forEach(function (b) { if (u > b.at && u < b.at + b.w) up += b.a * Math.sin(Math.PI * (u - b.at) / b.w); });
+      var p = clamp01(Math.pow(u, 1.25) - up * (1 - u)); // 위로 튕겨 올라가는 구간
+      var x0 = ((i + 0.5) / n) * W, x1 = ((rank[i] + 0.5) / n) * W;
+      var e = u * u * (3 - 2 * u);
+      var x = x0 + (x1 - x0) * e + Math.sin(u * sc.freq * 3 + sc.phase) * sc.amp * (1 - e);
+      var y = TOP + (BOT - TOP) * p;
+      for (var b = 0; b < bumpers.length; b++) { // 범퍼에 부딪히면 밀려나며 튕긴다
+        var dx = x - bumpers[b][0], dy = y - bumpers[b][1];
+        var d = Math.sqrt(dx * dx + dy * dy), min = BR + 13;
+        if (d < min && d > 0.001) { x = bumpers[b][0] + (dx / d) * min; y = bumpers[b][1] + (dy / d) * min; flash[b] = t; }
+      }
+      x = Math.max(14, Math.min(W - 14, x));
+      return { x: x, y: y, u: u, rising: up > 0.002 };
+    }
+
     function draw(t) {
-      var ctx = cv.ctx, W = cv.w, H = cv.h;
+      var ctx = cv.ctx;
       ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(128,128,128,.35)';
-      pegs.forEach(function (p) { ctx.beginPath(); ctx.arc(p[0], p[1], 3, 0, 6.28); ctx.fill(); });
-      ctx.fillStyle = '#d64545'; ctx.fillRect(0, H - 48, W, 3);
-      ctx.font = '11px sans-serif'; ctx.fillStyle = 'rgba(128,128,128,.9)'; ctx.textAlign = 'center';
-      ctx.fillText('도착선 (왼쪽부터 1등)', W / 2, H - 52);
+      ctx.fillStyle = 'rgba(128,128,128,.07)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(128,128,128,.4)';
+      pegs.forEach(function (p) { ctx.beginPath(); ctx.arc(p[0], p[1], 2.5, 0, 6.28); ctx.fill(); });
+      bumpers.forEach(function (b, bi) {
+        var hot = t - flash[bi] < 0.22;
+        ctx.beginPath(); ctx.arc(b[0], b[1], BR, 0, 6.28);
+        ctx.fillStyle = hot ? '#ffd93b' : '#5b6cff'; ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = hot ? '#fff' : '#9aa5ff'; ctx.stroke();
+        ctx.fillStyle = hot ? '#b8860b' : '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', b[0], b[1] + 1);
+      });
+      ctx.fillStyle = '#d64545'; ctx.fillRect(0, BOT + 20, W, 3);
+      ctx.font = '11px sans-serif'; ctx.fillStyle = 'rgba(128,128,128,.95)'; ctx.textAlign = 'center';
+      ctx.fillText('도착선 · 왼쪽부터 1등, 맨 오른쪽이 꼴찌', W / 2, BOT + 36);
       for (var i = 0; i < n; i++) {
-        var u = clamp01(t / tf(i));
-        var x0 = ((i + 0.5) / n) * W, x1 = ((rank[i] + 0.5) / n) * W;
-        var e = u * u * (3 - 2 * u);
-        var x = x0 + (x1 - x0) * e + Math.sin(u * 22 + phase[i]) * 14 * (1 - u);
-        var y = 22 + (H - 80) * (u + 0.05 * Math.sin(u * 9 + phase[i]) * (1 - u));
-        ctx.beginPath(); ctx.arc(x, y, 13, 0, 6.28); ctx.fillStyle = color(i, n); ctx.fill();
-        ctx.lineWidth = i === s.mine ? 3 : 1; ctx.strokeStyle = i === s.mine ? '#222' : '#fff'; ctx.stroke();
-        ctx.font = '15px sans-serif'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText(s.icons[i], x, y + 1);
-        if (u >= 1) {
-          ctx.font = 'bold 11px sans-serif'; ctx.fillStyle = rank[i] === n - 1 ? '#d64545' : 'rgba(128,128,128,.95)';
-          ctx.fillText(rank[i] === n - 1 ? '꼴찌' : String(rank[i] + 1), x, H - 28);
-          if (i === s.mine) ctx.fillText('나', x, H - 14);
+        var q = pos(i, t);
+        if (q.rising) { // 스프링
+          ctx.strokeStyle = '#ff9f1c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q.x - 7, q.y + 14);
+          for (var z = 0; z < 4; z++) ctx.lineTo(q.x + (z % 2 ? -7 : 7), q.y + 14 + (z + 1) * 3.5);
+          ctx.stroke();
+        }
+        ctx.beginPath(); ctx.arc(q.x, q.y, 13, 0, 6.28); ctx.fillStyle = color(i, n); ctx.fill();
+        ctx.lineWidth = i === s.mine ? 3.5 : 1.5; ctx.strokeStyle = i === s.mine ? '#fff' : 'rgba(0,0,0,.35)'; ctx.stroke();
+        ctx.font = '15px sans-serif'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.textAlign = 'center'; ctx.fillText(s.icons[i], q.x, q.y + 1);
+        if (i === s.mine && q.u < 1) { ctx.font = 'bold 11px sans-serif'; ctx.fillStyle = '#ff6b4a'; ctx.fillText('나', q.x, q.y - 21); }
+        if (q.u >= 1) {
+          var last = rank[i] === n - 1;
+          ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = last ? '#d64545' : 'rgba(128,128,128,.95)';
+          ctx.fillText(last ? '꼴찌' : String(rank[i] + 1), q.x, BOT + 56);
+          if (i === s.mine) { ctx.fillStyle = '#ff6b4a'; ctx.fillText('나', q.x, BOT + 72); }
         }
       }
     }
@@ -300,6 +357,7 @@
   // ---------- 동물 달리기: 연출 ----------
   function viewRace(s) {
     var n = s.animals.length;
+    var chosen = s.chosen || [];
     var rank = {};
     s.ranking.forEach(function (animal, r) { rank[animal] = r; });
     var rowH = 26, top = 8, W = 340, H = top + n * rowH + 30;
@@ -308,6 +366,7 @@
     var tf = function (a) { return 6 + rank[a] * (6 / (n - 1)); };
     var total = 12.6;
     var tail = el('div');
+    var loser = s.losersAnimal;
     function draw(t) {
       var ctx = cv.ctx;
       ctx.clearRect(0, 0, W, H);
@@ -315,33 +374,109 @@
       ctx.fillStyle = '#d64545'; ctx.fillRect(x1 + 14, top, 3, n * rowH);
       for (var a = 0; a < n; a++) {
         var y = top + a * rowH + rowH / 2;
+        var isChosen = chosen.indexOf(a) >= 0;
         if (a % 2 === 0) { ctx.fillStyle = 'rgba(128,128,128,.07)'; ctx.fillRect(0, y - rowH / 2, W, rowH); }
-        ctx.font = (a === s.mine ? 'bold ' : '') + '11px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = a === s.mine ? '#ff6b4a' : 'rgba(128,128,128,.95)';
+        ctx.font = ((a === s.mine || isChosen) ? 'bold ' : '') + '11px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = a === s.mine ? '#ff6b4a' : (isChosen ? 'rgba(220,220,220,.98)' : 'rgba(128,128,128,.7)');
         ctx.fillText((a === s.mine ? '👉' : '') + s.animals[a].name, 4, y);
         var u = clamp01(t / tf(a));
         var p = clamp01(u + 0.05 * Math.sin(u * 14 + phase[a]) * (1 - u));
         var x = x0 + (x1 - x0) * p;
         ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000';
         ctx.fillText(s.animals[a].icon, x, y + 1);
-        if (u >= 1) { ctx.font = 'bold 10px sans-serif'; ctx.fillStyle = rank[a] === n - 1 ? '#d64545' : 'rgba(128,128,128,.95)'; ctx.textAlign = 'left'; ctx.fillText(String(rank[a] + 1) + '등', x1 + 22, y); }
+        if (u >= 1) {
+          var bad = a === loser;
+          ctx.font = 'bold 10px sans-serif'; ctx.fillStyle = bad ? '#d64545' : 'rgba(128,128,128,.95)'; ctx.textAlign = 'left';
+          ctx.fillText(String(rank[a] + 1) + '등' + (bad ? '⚠️' : ''), x1 + 22, y);
+        }
       }
     }
     function play() {
       tail.textContent = '';
       animate(total, draw, function () {
-        var last = s.ranking[n - 1];
         tail.appendChild(el('div', { class: 'result', text: '🥇 ' + s.animals[s.ranking[0]].icon + s.animals[s.ranking[0]].name + ' 우승!' }));
-        if (s.mine !== null && s.mine !== undefined) {
-          var bad = s.losersAnimal === s.mine;
-          tail.appendChild(el('div', { class: 'result ' + (bad ? 'bad' : 'good'), text: bad ? '😱 내 동물(' + s.animals[s.mine].name + ')이 가장 늦게 들어온 동물이에요!' : '😮‍💨 내 동물(' + s.animals[s.mine].name + ')은 ' + (rank[s.mine] + 1) + '등 · 통과!' }));
+        if (loser !== null && loser !== undefined) {
+          tail.appendChild(el('div', { class: 'result bad', text: '⚠️ 고른 동물 중 가장 늦게 들어온 동물: ' + s.animals[loser].icon + s.animals[loser].name + ' (' + (rank[loser] + 1) + '등)' }));
         }
-        tail.appendChild(el('p', { class: 'muted center', text: '채팅방에서 [결과 보기]를 누르면 모두에게 공개돼요.' }));
+        if (s.mine !== null && s.mine !== undefined) {
+          var bad = loser === s.mine;
+          tail.appendChild(el('div', { class: 'result ' + (bad ? 'bad' : 'good'), text: bad ? '😱 내 동물(' + s.animals[s.mine].name + ')이 고른 동물들 중 가장 늦었어요! 재대결이에요' : '😮‍💨 내 동물(' + s.animals[s.mine].name + ')은 ' + (rank[s.mine] + 1) + '등 · 통과!' }));
+        }
+        tail.appendChild(el('p', { class: 'muted center', text: '굵은 글씨는 누군가 고른 동물이에요. 채팅방에서 [결과 보기]를 누르면 모두에게 공개돼요.' }));
         tail.appendChild(el('button', { class: 'btn ghost', text: '다시 보기', onclick: play }));
       });
     }
     show([el('h1', { class: 'center', text: '🏁 ' + s.round + '라운드 달리기' }), cv.c, tail]);
     play();
+  }
+
+  // ---------- 복불복: 악어이빨 / 후크선장 (직접 누르기) ----------
+  function viewTrap(first) {
+    var cur = first;
+    var croc = first.theme === 'croc';
+    var banner = el('div', { class: 'result' });
+    var stage = el('div', { class: croc ? 'croc' : 'barrel' });
+    var jaw = el('div', { class: 'jaw' });
+    var boss = el('div', { class: 'boss', text: croc ? '🐊' : '🏴‍☠️' });
+    var grid = el('div', { class: 'slots' });
+    var note2 = el('div');
+    var busy = false;
+    var shown = false; // 결과 연출을 이미 보여줬는지
+
+    function bannerText(st) {
+      if (st.over) return st.caughtMe ? '😱 내가 걸렸어요!' : '😮‍💨 이번엔 통과! 걸린 사람은 채팅방에서 확인해요';
+      if (st.myTurn) return croc ? '👉 내 차례예요! 이빨을 눌러요' : '👉 내 차례예요! 칸에 칼을 꽂아요';
+      if (!st.isPlayer) return '구경 중이에요 👀';
+      return st.ahead === 1 ? '다음이 내 차례예요' : '내 차례까지 ' + st.ahead + '명 남았어요';
+    }
+    function paint(st) {
+      cur = st;
+      banner.textContent = bannerText(st);
+      banner.className = 'result' + (st.over ? (st.caughtMe ? ' bad' : ' good') : (st.myTurn ? ' good' : ''));
+      grid.textContent = '';
+      for (var i = 1; i <= st.slots; i++) {
+        (function (num) {
+          var used = st.opened.indexOf(num) >= 0;
+          var isBad = st.over && st.bad === num;
+          var label = used ? (croc ? '✓' : '🗡️') : String(num);
+          var b = el('button', { class: 'slot' + (used ? ' used' : '') + (isBad ? ' bad' : ''), type: 'button', text: isBad ? '💥' : label });
+          b.disabled = !st.myTurn || used || st.over || busy;
+          b.addEventListener('click', function () { press(num, b); });
+          grid.appendChild(b);
+        })(i);
+      }
+      if (st.over && !shown) { shown = true; stage.classList.add(croc ? 'snap' : 'pop'); }
+    }
+    function press(num, b) {
+      if (busy) return;
+      busy = true;
+      b.classList.add('press');
+      call('submit', { slot: num }).then(function (r) {
+        note2.textContent = '';
+        if (!r.ok) { busy = false; note2.appendChild(note('err', r.error || '누르지 못했어요.')); return poll(); }
+        if (r.hit) stage.classList.add(croc ? 'snap' : 'pop');
+        shown = !!r.hit;
+        setTimeout(function () { busy = false; if (r.state && r.state.view === 'trap-play') paint(r.state); }, r.hit ? 900 : 350);
+      }).catch(function () { busy = false; note2.appendChild(note('err', '네트워크 오류예요.')); });
+    }
+    function poll() {
+      call('state').then(function (st) {
+        if (busy || !st.ok) return;
+        if (st.view !== 'trap-play') { if (!cur.over) render(st); return; } // 끝난 게임이 정리돼도 결과 화면은 그대로 둔다
+        if (JSON.stringify([st.opened, st.over, st.myTurn, st.ahead]) !== JSON.stringify([cur.opened, cur.over, cur.myTurn, cur.ahead])) paint(st);
+      }).catch(function () {});
+    }
+
+    stage.appendChild(boss);
+    if (croc) stage.appendChild(jaw);
+    stage.appendChild(grid);
+    show([
+      el('h1', { class: 'center', text: croc ? '🐊 복불복 악어이빨' : '🏴‍☠️ 복불복 후크선장' }),
+      el('p', { class: 'muted center', text: croc ? '걸리는 이빨은 딱 하나! 차례가 오면 이빨을 눌러요.' : '후크선장이 튀어나오는 칸은 딱 하나! 차례가 오면 칼을 꽂아요.' }),
+      banner, stage, note2,
+    ]);
+    paint(first);
+    timer = setInterval(poll, 2500);
   }
 
   load();
