@@ -85,8 +85,7 @@
       el('h1', { text: '🔢 업다운 출제' }),
       el('p', { class: 'muted', text: '숫자는 나만 볼 수 있어요. 채팅방에는 공개되지 않아요.' }),
       el('div', { class: 'card' }, [
-        el('label', { for: 'max', text: '범위 (1 ~ 몇까지?) · 클수록 어려워요' }), max,
-        el('p', { class: 'muted', text: '범위는 맞히는 사람들에게 알려주지 않아요. UP/DOWN만 알려줘요.' }),
+        el('label', { for: 'max', text: '범위 (1 ~ 몇까지?)' }), max,
         el('label', { for: 'secret', text: '비밀 숫자' }), secret,
         go, out,
       ]),
