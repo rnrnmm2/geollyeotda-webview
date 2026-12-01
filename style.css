@@ -71,3 +71,7 @@ canvas { display: block; width: 100%; max-width: 360px; margin: 0 auto; border-r
 .croc .chomp { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: 40px; font-weight: 900; color: #fff; z-index: 5; opacity: 0; transition: opacity .3s .3s; text-shadow: 0 2px 6px rgba(0,0,0,.4); pointer-events: none; }
 .croc.snap .chomp { opacity: 1; }
 .barrel .slot.bad { background: #d64545; color: #fff; }
+
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
+.confetti i { position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; animation-name: confetti-fall; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes confetti-fall { to { top: 105%; margin-left: 40px; opacity: .8; } }

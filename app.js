@@ -231,6 +231,23 @@
   function ease(u) { return 1 - Math.pow(1 - u, 3); }
   function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
   function color(i, n) { return 'hsl(' + Math.round((i * 360) / n) + ',70%,62%)'; }
+  /** 결과가 나왔을 때 색종이가 떨어지는 연출 (몇 초 뒤 저절로 사라짐) */
+  function confetti() {
+    var colors = ['#ff6b6b', '#ffd43b', '#51cf66', '#4dabf7', '#cc5de8', '#ff922b'];
+    var layer = el('div', { class: 'confetti' });
+    for (var i = 0; i < 40; i++) {
+      var d = el('i');
+      d.style.left = Math.random() * 100 + '%';
+      d.style.background = colors[i % colors.length];
+      d.style.animationDelay = Math.random() * 0.6 + 's';
+      d.style.animationDuration = 2 + Math.random() * 1.5 + 's';
+      d.style.transform = 'rotate(' + Math.floor(Math.random() * 360) + 'deg)';
+      layer.appendChild(d);
+    }
+    document.body.appendChild(layer);
+    setTimeout(function () { if (layer.parentNode) layer.parentNode.removeChild(layer); }, 4500);
+  }
+
   function animate(duration, draw, done) {
     var start = null;
     function frame(ts) {
@@ -285,6 +302,7 @@
     function play() {
       tail.textContent = '';
       animate(5.5, draw, function () {
+        confetti();
         tail.appendChild(verdict(s.mine, s.result));
         tail.appendChild(el('p', { class: 'muted center', text: '채팅방에서 [결과 보기]를 누르면 모두에게 공개돼요.' }));
         tail.appendChild(el('button', { class: 'btn ghost', text: '다시 보기', onclick: play }));
@@ -388,6 +406,7 @@
     function play() {
       tail.textContent = '';
       animate(total, draw, function () {
+        confetti();
         tail.appendChild(verdict(s.mine, s.result));
         tail.appendChild(el('p', { class: 'muted center', text: '가장 늦게 들어온 구슬이 걸려요. 채팅방에서 [결과 보기]를 눌러요.' }));
         tail.appendChild(el('button', { class: 'btn ghost', text: '다시 보기', onclick: play }));
