@@ -52,7 +52,7 @@
   }
 
   function render(s) {
-    var views = { 'updown-setup': viewUpdown, 'quiz-setup': viewQuiz, 'race-pick': viewPick, 'race-run': viewRace, 'wheel-run': viewWheel, 'trap-play': viewTrap };
+    var views = { 'updown-setup': viewUpdown, 'updown-guess': viewGuess, 'quiz-setup': viewQuiz, 'race-pick': viewPick, 'race-run': viewRace, 'wheel-run': viewWheel, 'trap-play': viewTrap };
     (views[s.view] || viewNone)(s);
   }
 
@@ -90,6 +90,50 @@
         go, out,
       ]),
     ]);
+  }
+
+  // ---------- 업다운: 숫자 입력(제출하기) ----------
+  function viewGuess(s) {
+    if (s.isHost) return show([el('h1', { text: '🔢 업다운' }), note('err', '출제자는 맞힐 수 없어요. 채팅방에서 구경해요.')]);
+    var input = el('input', { type: 'tel', inputmode: 'numeric', placeholder: '숫자를 입력해요', id: 'g' });
+    var go = el('button', { class: 'btn', text: '제출하기' });
+    var result = el('div', { class: 'result', text: '숫자를 넣고 제출해요' });
+    var history = el('div', { class: 'card' });
+    var items = [];
+    function repaint() {
+      history.textContent = '';
+      if (!items.length) { history.style.display = 'none'; return; }
+      history.style.display = '';
+      history.appendChild(el('h2', { text: '내가 제출한 숫자' }));
+      items.slice().reverse().forEach(function (t) { history.appendChild(el('div', { text: t })); });
+    }
+    function submit() {
+      var v = input.value.trim();
+      if (!/^[0-9]+$/.test(v)) { result.className = 'result bad'; result.textContent = '숫자만 입력해 주세요.'; return; }
+      go.disabled = true;
+      call('submit', { guess: v }).then(function (r) {
+        go.disabled = false;
+        if (!r.ok) { result.className = 'result bad'; result.textContent = r.error || '제출하지 못했어요.'; return; }
+        var word = r.hint === 'up' ? '⬆️ UP' : r.hint === 'down' ? '⬇️ DOWN' : '🎯 정답!';
+        result.className = 'result ' + (r.hint === 'correct' ? 'good' : '');
+        result.textContent = v + ' → ' + word;
+        items.push(v + ' → ' + word);
+        repaint();
+        input.value = '';
+        if (r.hint === 'correct') { go.disabled = true; input.disabled = true; result.textContent += ' (' + r.tries + '번째 시도) 채팅방에서 확인해요!'; }
+        else input.focus();
+      }).catch(function () { go.disabled = false; result.className = 'result bad'; result.textContent = '네트워크 오류예요.'; });
+    }
+    go.addEventListener('click', submit);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+    repaint();
+    show([
+      el('h1', { class: 'center', text: '🔢 업다운' }),
+      el('p', { class: 'muted center', text: '숫자를 제출하면 UP/DOWN을 알려줘요. 결과는 채팅방에도 올라가요.' }),
+      el('div', { class: 'card' }, [el('label', { for: 'g', text: '내 숫자' }), input, go]),
+      result, history,
+    ]);
+    input.focus();
   }
 
   // ---------- 퀴즈: 문제 등록 ----------
