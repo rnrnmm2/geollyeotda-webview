@@ -311,7 +311,7 @@
     function draw(t) {
       var ctx = cv.ctx;
       ctx.clearRect(0, 0, W, H);
-      var x0 = 74, x1 = W - 40;
+      var x0 = 74, x1 = W - 58;
       ctx.fillStyle = '#d64545'; ctx.fillRect(x1 + 14, top, 3, n * rowH);
       for (var a = 0; a < n; a++) {
         var y = top + a * rowH + rowH / 2;
