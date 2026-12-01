@@ -418,6 +418,7 @@
     var stage = el('div', { class: croc ? 'croc' : 'barrel' });
     var jaw = el('div', { class: 'jaw' });
     var boss = el('div', { class: 'boss', text: croc ? '🐊' : '🏴‍☠️' });
+    var chomp = el('div', { class: 'chomp' });
     var grid = el('div', { class: 'slots' });
     var note2 = el('div');
     var busy = false;
@@ -445,6 +446,7 @@
           grid.appendChild(b);
         })(i);
       }
+      if (st.over) chomp.textContent = (croc ? '앙! ' : '쾅! ') + st.bad + '번 💥';
       if (st.over && !shown) { shown = true; stage.classList.add(croc ? 'snap' : 'pop'); }
     }
     function press(num, b) {
@@ -468,7 +470,7 @@
     }
 
     stage.appendChild(boss);
-    if (croc) stage.appendChild(jaw);
+    if (croc) { stage.appendChild(jaw); stage.appendChild(chomp); }
     stage.appendChild(grid);
     show([
       el('h1', { class: 'center', text: croc ? '🐊 복불복 악어이빨' : '🏴‍☠️ 복불복 후크선장' }),
