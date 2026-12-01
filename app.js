@@ -267,7 +267,7 @@
      도착 순서(결과)는 서버가 정해 둔 것이고, 화면은 그 순서대로 도착하도록 연출만 한다. */
   function viewMarble(s) {
     var n = s.icons.length;
-    var W = 320, H = 540;
+    var W = 320, H = 560;
     var cv = makeCanvas(W, H);
     var rank = {};
     s.order.forEach(function (idx, r) { rank[idx] = r; });

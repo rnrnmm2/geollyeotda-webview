@@ -52,11 +52,11 @@ canvas { display: block; width: 100%; max-width: 360px; margin: 0 auto; border-r
 .slot.bad { animation: shake .5s; }
 .croc { position: relative; margin: 14px 0; padding: 12px 10px 14px; border-radius: 28px; background: #2f7d44; overflow: hidden; text-align: center; }
 .croc .boss { font-size: 56px; line-height: 1.1; }
-.croc .jaw { position: absolute; left: 0; right: 0; top: 0; height: 56px; background: #2f7d44; z-index: 3; transition: height .28s cubic-bezier(.6,0,.9,.4); border-bottom: 5px solid #1f5a31; pointer-events: none; }
+.croc .jaw { position: absolute; left: 12px; right: 12px; top: 84px; height: 10px; background: #1f5a31; border-radius: 8px; z-index: 3; transition: height .28s cubic-bezier(.6,0,.9,.4), left .28s, right .28s; pointer-events: none; }
 .croc .slots { background: #7a1f2b; border-radius: 18px; margin-top: 6px; }
 .croc .slot { background: #fff; color: #333; clip-path: polygon(50% 0, 100% 100%, 0 100%); padding-top: 26%; border-radius: 0; font-size: 15px; }
 .croc .slot.used { background: #cfc3c3; color: #777; transform: translateY(8px); }
-.croc.snap .jaw { height: calc(100% - 4px); }
+.croc.snap .jaw { left: 0; right: 0; height: calc(100% - 78px); background: #2f7d44; border-radius: 0 0 20px 20px; }
 .croc.snap { animation: shake .5s .3s; }
 .barrel { position: relative; margin: 14px 0; padding: 70px 10px 16px; text-align: center; }
 .barrel .boss { position: absolute; left: 50%; top: 14px; font-size: 54px; transform: translate(-50%, 56px) scale(.5); opacity: 0; z-index: 1; }
