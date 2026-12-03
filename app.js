@@ -206,7 +206,7 @@
       }).catch(function () { go.disabled = false; out.appendChild(note('err', '네트워크 오류예요.')); });
     });
     var nodes = [el('h1', { text: '🏁 ' + s.round + '라운드 동물 고르기' }),
-      el('p', { class: 'muted', text: s.canPick ? '가장 늦게 들어오는 동물을 고른 사람이 다음 라운드로 가요. 모두 고르면 자동으로 달려요.' : '이번 라운드는 구경만 해요.' }),
+      el('p', { class: 'muted', text: s.canPick ? '가장 늦게 들어오는 동물을 고른 사람이 다음 라운드로 가요. 고른 동물은 채팅방에 바로 공개되고, 모두 고르면 달려요.' : '이번 라운드는 구경만 해요.' }),
       info, grid];
     if (s.canPick) nodes.push(go);
     nodes.push(out);
