@@ -71,13 +71,13 @@
     var secret = el('input', { type: 'tel', inputmode: 'numeric', placeholder: '예: 42', id: 'secret' });
     if (s.secret) secret.value = String(s.secret);
     var out = el('div');
-    var go = el('button', { class: 'btn', text: s.hasSecret ? '다시 정하기' : '출제하기' });
+    var go = el('button', { class: 'btn', text: '출제하기' });
     go.addEventListener('click', function () {
       go.disabled = true;
       call('submit', { max: max.value, secret: secret.value }).then(function (r) {
-        go.disabled = false;
+        go.disabled = r.ok;
         out.textContent = '';
-        if (r.ok) out.appendChild(note('ok', '✅ 출제 완료! 카카오톡 채팅방으로 돌아가 [시작]을 눌러요. 내 숫자는 ' + secret.value + ' (나만 봐요)'));
+        if (r.ok) out.appendChild(note('ok', '✅ 출제 완료! 게임이 시작됐어요. 채팅방으로 돌아가요. 내 숫자는 ' + secret.value + ' (나만 봐요)'));
         else out.appendChild(note('err', r.error || '저장하지 못했어요.'));
       }).catch(function () { go.disabled = false; out.appendChild(note('err', '네트워크 오류예요.')); });
     });
@@ -156,17 +156,17 @@
     function upd() { preview.textContent = chosung ? initials(answer.value.replace(/\s/g, '')) : ''; }
     answer.addEventListener('input', upd); upd();
     var out = el('div');
-    var go = el('button', { class: 'btn', text: s.hasQuestion ? '다시 등록하기' : '문제 등록하기' });
+    var go = el('button', { class: 'btn', text: '문제 등록하기' });
     go.addEventListener('click', function () {
       go.disabled = true;
       call('submit', { question: question.value, answer: answer.value, hint: hint.value }).then(function (r) {
-        go.disabled = false;
+        go.disabled = r.ok;
         out.textContent = '';
-        if (r.ok) out.appendChild(note('ok', '✅ 등록 완료! 카카오톡 채팅방으로 돌아가 [시작]을 눌러요.'));
+        if (r.ok) out.appendChild(note('ok', '✅ 등록 완료! 게임이 시작됐어요. 채팅방으로 돌아가요.'));
         else out.appendChild(note('err', r.error || '저장하지 못했어요.'));
       }).catch(function () { go.disabled = false; out.appendChild(note('err', '네트워크 오류예요.')); });
     });
-    var form = [el('h1', { text: chosung ? '🔤 초성퀴즈 출제' : '🤪 넌센스퀴즈 출제' }),
+    var form = [el('h1', { text: chosung ? '🔤 초성퀴즈 출제' : '❓ 퀴즈 출제' }),
       el('p', { class: 'muted', text: '정답은 나만 볼 수 있어요.' })];
     var box = el('div', { class: 'card' });
     if (!chosung) { box.appendChild(el('label', { for: 'q', text: '문제' })); box.appendChild(question); }
@@ -200,12 +200,13 @@
       call('submit', { animal: selected }).then(function (r) {
         go.disabled = false;
         out.textContent = '';
-        if (r.ok) { out.appendChild(note('ok', '✅ 선택했어요! 달리기 전까지는 바꿀 수 있어요. 채팅방에서 진행자가 [달리기시작]을 눌러요.')); if (r.state && r.state.view === 'race-pick') { s.picked = r.state.picked; s.mine = r.state.mine; paint(); } }
+        if (r.ok && r.state && r.state.view === 'race-run') return render(r.state);
+        if (r.ok) { out.appendChild(note('ok', '✅ 선택했어요! 모두 고르면 자동으로 달려요. 그 전까지는 바꿀 수 있어요.')); if (r.state && r.state.view === 'race-pick') { s.picked = r.state.picked; s.mine = r.state.mine; paint(); } }
         else out.appendChild(note('err', r.error || '저장하지 못했어요.'));
       }).catch(function () { go.disabled = false; out.appendChild(note('err', '네트워크 오류예요.')); });
     });
     var nodes = [el('h1', { text: '🏁 ' + s.round + '라운드 동물 고르기' }),
-      el('p', { class: 'muted', text: s.canPick ? '가장 늦게 들어오는 동물을 고른 사람이 다음 라운드로 가요. 선택은 나만 볼 수 있어요.' : '이번 라운드는 구경만 해요.' }),
+      el('p', { class: 'muted', text: s.canPick ? '가장 늦게 들어오는 동물을 고른 사람이 다음 라운드로 가요. 모두 고르면 자동으로 달려요.' : '이번 라운드는 구경만 해요.' }),
       info, grid];
     if (s.canPick) nodes.push(go);
     nodes.push(out);
@@ -690,7 +691,7 @@
         if (st.opened.length !== cur.opened.length) paint(st);
       }).catch(function () {});
     }
-    show([el('h1', { class: 'center', text: '🎫 제비뽑기' }), banner, grid, err, el('p', { class: 'muted center', text: '결과는 채팅방에도 알려져요. 채팅의 [뽑기]로 뽑아도 돼요.' })]);
+    show([el('h1', { class: 'center', text: '🎫 제비뽑기' }), banner, grid, err, el('p', { class: 'muted center', text: '결과는 채팅방에도 알려져요.' })]);
     paint(first);
     setTimeout(function () { shuffled = true; grid.classList.remove('mixing'); paint(cur); }, 1600);
     timer = setInterval(poll, 2500);
