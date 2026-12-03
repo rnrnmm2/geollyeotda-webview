@@ -260,7 +260,7 @@
     raf = requestAnimationFrame(frame);
   }
 
-  // ---------- 돌림판 / 구슬 레이스 ----------
+  // ---------- 돌림판 / 핀볼게임 ----------
   function viewWheel(s) {
     return s.style === 'marble' ? viewMarble(s) : viewSpin(s);
   }
@@ -312,107 +312,111 @@
     play();
   }
 
-  // 같은 입력이면 항상 같은 값을 내는 난수 (모든 참가자 화면에서 연출이 똑같이 보이도록)
-  function seeded(seed) {
-    var a = seed >>> 0;
-    return function () {
-      a = (a + 0x6D2B79F5) >>> 0;
-      var t = a;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  /* 구슬 레이스: 핀볼처럼 범퍼에 부딪혀 튕기고, 스프링에 튕겨 올라갔다 다시 떨어진다.
-     도착 순서(결과)는 서버가 정해 둔 것이고, 화면은 그 순서대로 도착하도록 연출만 한다. */
   function viewMarble(s) {
     var n = s.icons.length;
-    var W = 320, H = 560;
-    var cv = makeCanvas(W, H);
-    var rank = {};
-    s.order.forEach(function (idx, r) { rank[idx] = r; });
     var seed = s.order.reduce(function (acc, v) { return (acc * 31 + v + 7) >>> 0; }, 17);
-    var tf = function (idx) { return 6 + rank[idx] * (9 / Math.max(1, n - 1)); };
-    var total = 6 + 9 + 1.2;
-    var TOP = 28, BOT = H - 74;
-    var bumpers = [[70, 110], [160, 90], [250, 110], [115, 190], [205, 190], [55, 275], [160, 290], [265, 275], [105, 380], [215, 380]];
-    var BR = 17;
-    var pegs = [];
-    for (var row = 0; row < 11; row++) for (var col = 0; col < 8; col++) pegs.push([22 + col * 40 + (row % 2 ? 20 : 0), 58 + row * 38]);
-    var script = s.icons.map(function (_, i) {
-      var rnd = seeded(seed + i * 977);
-      var bounces = [];
-      var count = 1 + (rnd() < 0.75 ? 1 : 0);
-      for (var k = 0; k < count; k++) bounces.push({ at: 0.14 + rnd() * 0.4 + k * 0.22, w: 0.07 + rnd() * 0.05, a: 0.12 + rnd() * 0.12 });
-      return { phase: rnd() * 6.28, amp: 24 + rnd() * 20, freq: 4 + rnd() * 4, bounces: bounces };
-    });
-    var flash = bumpers.map(function () { return -9; });
+    var sim = MarbleSim.simulate(n, seed);
+    var map = sim.map, R = map.radius, FINISH = map.finish;
+    // k번째로 도착하는 구슬 = 서버가 정한 k번째 참가자
+    var owner = [];
+    sim.finish.forEach(function (ball, k) { owner[ball] = s.order[k]; });
+
+    var W = 320, H = 520, SCALE = W / map.width, VIEW = H / SCALE;
+    var cv = makeCanvas(W, H);
     var tail = el('div');
+    var camY = -60;
+    var last = sim.frames.length - 1;
 
-    function pos(i, t) {
-      var u = clamp01(t / tf(i)), sc = script[i];
-      var up = 0;
-      sc.bounces.forEach(function (b) { if (u > b.at && u < b.at + b.w) up += b.a * Math.sin(Math.PI * (u - b.at) / b.w); });
-      var p = clamp01(Math.pow(u, 1.25) - up * (1 - u)); // 위로 튕겨 올라가는 구간
-      var x0 = ((i + 0.5) / n) * W, x1 = ((rank[i] + 0.5) / n) * W;
-      var e = u * u * (3 - 2 * u);
-      var x = x0 + (x1 - x0) * e + Math.sin(u * sc.freq * 3 + sc.phase) * sc.amp * (1 - e);
-      var y = TOP + (BOT - TOP) * p;
-      for (var b = 0; b < bumpers.length; b++) { // 범퍼에 부딪히면 밀려나며 튕긴다
-        var dx = x - bumpers[b][0], dy = y - bumpers[b][1];
-        var d = Math.sqrt(dx * dx + dy * dy), min = BR + 13;
-        if (d < min && d > 0.001) { x = bumpers[b][0] + (dx / d) * min; y = bumpers[b][1] + (dy / d) * min; flash[b] = t; }
-      }
-      x = Math.max(14, Math.min(W - 14, x));
-      return { x: x, y: y, u: u, rising: up > 0.002 };
+    function ballAt(f, i) {
+      var a = Math.floor(f), b = Math.min(last, a + 1), u = f - a;
+      return { x: sim.frames[a][i * 2] * (1 - u) + sim.frames[b][i * 2] * u, y: sim.frames[a][i * 2 + 1] * (1 - u) + sim.frames[b][i * 2 + 1] * u };
     }
 
-    function draw(t) {
+    function draw(t, snap) {
       var ctx = cv.ctx;
+      var f = Math.min(last, t * sim.fps);
+      var pos = [], arrived = [], i;
+      for (i = 0; i < n; i++) pos.push(ballAt(f, i));
+      sim.finish.forEach(function (ball, k) { if (sim.times[k] <= t) arrived.push(ball); });
+
+      // 카메라는 아직 못 들어온 구슬 중 가장 뒤처진 쪽(걸릴 위기)을 따라간다
+      var back = null;
+      for (i = 0; i < n; i++) if (arrived.indexOf(i) < 0 && (back === null || pos[i].y < back)) back = pos[i].y;
+      var target = (back === null ? FINISH : back) - VIEW * 0.38;
+      target = Math.max(-60, Math.min(FINISH + 70 - VIEW, target));
+      camY = snap ? target : camY + (target - camY) * 0.08;
+
       ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(128,128,128,.07)'; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(128,128,128,.4)';
-      pegs.forEach(function (p) { ctx.beginPath(); ctx.arc(p[0], p[1], 2.5, 0, 6.28); ctx.fill(); });
-      bumpers.forEach(function (b, bi) {
-        var hot = t - flash[bi] < 0.22;
-        ctx.beginPath(); ctx.arc(b[0], b[1], BR, 0, 6.28);
-        ctx.fillStyle = hot ? '#ffd93b' : '#5b6cff'; ctx.fill();
-        ctx.lineWidth = 3; ctx.strokeStyle = hot ? '#fff' : '#9aa5ff'; ctx.stroke();
-        ctx.fillStyle = hot ? '#b8860b' : '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', b[0], b[1] + 1);
+      ctx.fillStyle = '#0d1020'; ctx.fillRect(0, 0, W, H);
+      ctx.save();
+      ctx.scale(SCALE, SCALE);
+      ctx.translate(0, -camY);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#8ff7ff'; ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      map.segs.forEach(function (g) { ctx.moveTo(g[0], g[1]); ctx.lineTo(g[2], g[3]); });
+      ctx.stroke();
+      ctx.fillStyle = '#19d3e6';
+      map.pegs.forEach(function (p) { ctx.beginPath(); ctx.arc(p[0], p[1], p[2], 0, 6.28); ctx.fill(); });
+      ctx.strokeStyle = '#ffb02e'; ctx.lineWidth = 8;
+      map.spinners.forEach(function (w) {
+        var a = w.phase + w.speed * t, cx = Math.cos(a) * w.len, cy = Math.sin(a) * w.len;
+        ctx.beginPath(); ctx.moveTo(w.x - cx, w.y - cy); ctx.lineTo(w.x + cx, w.y + cy); ctx.stroke();
       });
-      ctx.fillStyle = '#d64545'; ctx.fillRect(0, BOT + 20, W, 3);
-      ctx.font = '11px sans-serif'; ctx.fillStyle = 'rgba(128,128,128,.95)'; ctx.textAlign = 'center';
-      ctx.fillText('도착선 · 왼쪽부터 1등, 맨 오른쪽이 꼴찌', W / 2, BOT + 36);
-      for (var i = 0; i < n; i++) {
-        var q = pos(i, t);
-        if (q.rising) { // 스프링
-          ctx.strokeStyle = '#ff9f1c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q.x - 7, q.y + 14);
-          for (var z = 0; z < 4; z++) ctx.lineTo(q.x + (z % 2 ? -7 : 7), q.y + 14 + (z + 1) * 3.5);
-          ctx.stroke();
-        }
-        ctx.beginPath(); ctx.arc(q.x, q.y, 13, 0, 6.28); ctx.fillStyle = color(i, n); ctx.fill();
-        ctx.lineWidth = i === s.mine ? 3.5 : 1.5; ctx.strokeStyle = i === s.mine ? '#fff' : 'rgba(0,0,0,.35)'; ctx.stroke();
-        ctx.font = '15px sans-serif'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.textAlign = 'center'; ctx.fillText(s.icons[i], q.x, q.y + 1);
-        if (i === s.mine && q.u < 1) { ctx.font = 'bold 11px sans-serif'; ctx.fillStyle = '#ff6b4a'; ctx.fillText('나', q.x, q.y - 21); }
-        if (q.u >= 1) {
-          var last = rank[i] === n - 1;
-          ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = last ? '#d64545' : 'rgba(128,128,128,.95)';
-          ctx.fillText(last ? '꼴찌' : String(rank[i] + 1), q.x, BOT + 56);
-          if (i === s.mine) { ctx.fillStyle = '#ff6b4a'; ctx.fillText('나', q.x, BOT + 72); }
-        }
+      for (var x = 0; x < map.width; x += 20) { ctx.fillStyle = (x / 20) % 2 ? '#fff' : '#d64545'; ctx.fillRect(x, FINISH, 20, 8); }
+      for (i = 0; i < n; i++) {
+        var q = pos[i], who = owner[i];
+        if (q.y > FINISH + 20) continue;
+        ctx.beginPath(); ctx.arc(q.x, q.y, R, 0, 6.28); ctx.fillStyle = color(who, n); ctx.fill();
+        if (who === s.mine) { ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke(); }
+        ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText(s.icons[who], q.x, q.y + 1);
+        if (who === s.mine) { ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#ffd93b'; ctx.fillText('나', q.x, q.y - 18); }
       }
+      ctx.restore();
+
+      // 미니맵: 전체 구간에서 모든 구슬의 위치
+      var mx = W - 20, my = 10, mh = H - 20;
+      ctx.fillStyle = 'rgba(255,255,255,.10)'; ctx.fillRect(mx, my, 12, mh);
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1;
+      ctx.strokeRect(mx - 2, my + Math.max(0, camY / FINISH) * mh, 16, (VIEW / FINISH) * mh);
+      for (i = 0; i < n; i++) { ctx.beginPath(); ctx.arc(mx + 6, my + Math.max(0, Math.min(1, pos[i].y / FINISH)) * mh, 3, 0, 6.28); ctx.fillStyle = color(owner[i], n); ctx.fill(); }
+
+      // 도착한 순서
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = '#fff';
+      ctx.fillText('남은 구슬 ' + (n - arrived.length), 8, 8);
+      ctx.font = '14px sans-serif';
+      arrived.forEach(function (ball, k) {
+        var lose = k === n - 1;
+        ctx.fillStyle = lose ? '#ff6b6b' : '#cfd6ff';
+        ctx.fillText((lose ? '꼴찌 ' : (k + 1) + '등 ') + s.icons[owner[ball]] + (owner[ball] === s.mine ? ' 나' : ''), 8, 28 + k * 18);
+      });
+
+      // 남은 구슬이 2개 이하이고 결승선이 가까우면 느리게 보여준다
+      return n - arrived.length <= 2 && back !== null && back > FINISH - 330;
     }
+
     function play() {
       tail.textContent = '';
-      animate(total, draw, function () {
-        confetti();
-        tail.appendChild(verdict(s.mine, s.result));
-        tail.appendChild(el('p', { class: 'muted center', text: '가장 늦게 들어온 구슬이 걸려요. 채팅방에서 [결과 보기]를 눌러요.' }));
-        tail.appendChild(el('button', { class: 'btn ghost', text: '다시 보기', onclick: play }));
-      });
+      var t = 0, prev = null, slow = false;
+      camY = -60;
+      function frame(ts) {
+        if (prev === null) prev = ts;
+        t += Math.min(0.05, (ts - prev) / 1000) * (slow ? 0.45 : 1);
+        prev = ts;
+        slow = draw(t, false);
+        if (t < sim.times[n - 1] + 0.4) raf = requestAnimationFrame(frame);
+        else {
+          raf = null;
+          confetti();
+          tail.appendChild(verdict(s.mine, s.result));
+          tail.appendChild(el('p', { class: 'muted center', text: '가장 늦게 들어온 구슬이 걸려요. 채팅방에서 [결과 보기]를 눌러요.' }));
+          tail.appendChild(el('button', { class: 'btn ghost', text: '다시 보기', onclick: play }));
+        }
+      }
+      draw(0, true);
+      raf = requestAnimationFrame(frame);
     }
-    show([el('h1', { class: 'center', text: '🔮 구슬 레이스' }), cv.c, tail]);
+    show([el('h1', { class: 'center', text: '🔮 핀볼게임' }), cv.c, tail]);
     play();
   }
 
@@ -477,18 +481,18 @@
     var cur = first;
     var croc = first.theme === 'croc';
     var banner = el('div', { class: 'result' });
-    var stage = el('div', { class: croc ? 'croc' : 'barrel' });
-    var jaw = el('div', { class: 'jaw' });
-    var boss = el('div', { class: 'boss', text: croc ? '🐊' : '🏴‍☠️' });
     var chomp = el('div', { class: 'chomp' });
-    var grid = el('div', { class: 'slots' });
     var note2 = el('div');
     var busy = false;
-    var shown = false; // 결과 연출을 이미 보여줬는지
+    var art = TrapArt.create(first.theme, first.slots, press);
+    var stage = el('div', { class: 'toy-box' });
+    stage.appendChild(art.el);
+    stage.appendChild(chomp);
+    var spin = croc ? null : el('button', { class: 'btn ghost', type: 'button', text: '🔄 통 돌리기', onclick: function () { art.spin(); } });
 
     function bannerText(st) {
       if (st.over) return st.caughtMe ? '😱 내가 걸렸어요!' : '😮‍💨 이번엔 통과! 걸린 사람은 채팅방에서 확인해요';
-      if (st.myTurn) return croc ? '👉 내 차례예요! 이빨을 눌러요' : '👉 내 차례예요! 칸에 칼을 꽂아요';
+      if (st.myTurn) return croc ? '👉 내 차례예요! 이빨을 눌러요' : '👉 내 차례예요! 구멍에 칼을 꽂아요';
       if (!st.isPlayer) return '구경 중이에요 👀';
       return st.ahead === 1 ? '다음이 내 차례예요' : '내 차례까지 ' + st.ahead + '명 남았어요';
     }
@@ -496,31 +500,18 @@
       cur = st;
       banner.textContent = bannerText(st);
       banner.className = 'result' + (st.over ? (st.caughtMe ? ' bad' : ' good') : (st.myTurn ? ' good' : ''));
-      grid.textContent = '';
-      for (var i = 1; i <= st.slots; i++) {
-        (function (num) {
-          var used = st.opened.indexOf(num) >= 0;
-          var isBad = st.over && st.bad === num;
-          var label = used ? (croc ? '✓' : '🗡️') : String(num);
-          var b = el('button', { class: 'slot' + (used ? ' used' : '') + (isBad ? ' bad' : ''), type: 'button', text: isBad ? '💥' : label });
-          b.disabled = !st.myTurn || used || st.over || busy;
-          b.addEventListener('click', function () { press(num, b); });
-          grid.appendChild(b);
-        })(i);
-      }
-      if (st.over) chomp.textContent = (croc ? '앙! ' : '쾅! ') + st.bad + '번 💥';
-      if (st.over && !shown) { shown = true; stage.classList.add(croc ? 'snap' : 'pop'); }
+      art.paint(st);
+      if (st.over) { chomp.textContent = croc ? '앙! 💥' : '쾅! 💥'; stage.classList.add('over'); }
     }
-    function press(num, b) {
-      if (busy) return;
+    function press(num) {
+      if (busy || cur.over) return;
+      if (!cur.myTurn) { note2.textContent = ''; note2.appendChild(note('err', '지금은 내 차례가 아니에요.')); return; }
       busy = true;
-      b.classList.add('press');
       call('submit', { slot: num }).then(function (r) {
         note2.textContent = '';
         if (!r.ok) { busy = false; note2.appendChild(note('err', r.error || '누르지 못했어요.')); return poll(); }
-        if (r.hit) stage.classList.add(croc ? 'snap' : 'pop');
-        shown = !!r.hit;
-        setTimeout(function () { busy = false; if (r.state && r.state.view === 'trap-play') paint(r.state); }, r.hit ? 900 : 350);
+        if (r.hit) art.boom();
+        setTimeout(function () { busy = false; if (r.state && r.state.view === 'trap-play') paint(r.state); }, r.hit ? 900 : 150);
       }).catch(function () { busy = false; note2.appendChild(note('err', '네트워크 오류예요.')); });
     }
     function poll() {
@@ -531,13 +522,10 @@
       }).catch(function () {});
     }
 
-    stage.appendChild(boss);
-    if (croc) { stage.appendChild(jaw); stage.appendChild(chomp); }
-    stage.appendChild(grid);
     show([
       el('h1', { class: 'center', text: croc ? '🐊 복불복 악어이빨' : '🏴‍☠️ 복불복 후크선장' }),
-      el('p', { class: 'muted center', text: croc ? '걸리는 이빨은 딱 하나! 차례가 오면 이빨을 눌러요.' : '후크선장이 튀어나오는 칸은 딱 하나! 차례가 오면 칼을 꽂아요.' }),
-      banner, stage, note2,
+      el('p', { class: 'muted center', text: croc ? '걸리는 이빨은 딱 하나! 차례가 오면 이빨을 눌러요.' : '후크선장이 튀어나오는 구멍은 딱 하나! 통을 돌려 가며 칼을 꽂아요.' }),
+      banner, stage, spin || el('span'), note2,
     ]);
     paint(first);
     timer = setInterval(poll, 2500);
