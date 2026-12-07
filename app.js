@@ -166,7 +166,7 @@
         else out.appendChild(note('err', r.error || '저장하지 못했어요.'));
       }).catch(function () { go.disabled = false; out.appendChild(note('err', '네트워크 오류예요.')); });
     });
-    var form = [el('h1', { text: chosung ? '🔤 초성퀴즈 출제' : '❓ 퀴즈 출제' }),
+    var form = [el('h1', { text: chosung ? '🔤 초성게임 출제' : '❓ 퀴즈 출제' }),
       el('p', { class: 'muted', text: '정답은 나만 볼 수 있어요.' })];
     var box = el('div', { class: 'card' });
     if (!chosung) { box.appendChild(el('label', { for: 'q', text: '문제' })); box.appendChild(question); }
