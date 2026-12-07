@@ -10,6 +10,18 @@
   var timer = null;
   var raf = null;
 
+  // 서버 호출 아끼기: 화면을 안 보고 있거나, 3분 동안 터치도 게임 변화도 없으면 자동 갱신을 쉰다 (터치하면 다시 시작)
+  var IDLE_MS = 3 * 60 * 1000;
+  var activeAt = Date.now();
+  var lastState = '';
+  function wake() { if (!document.hidden) activeAt = Date.now(); }
+  document.addEventListener('pointerdown', wake, true);
+  document.addEventListener('keydown', wake, true);
+  document.addEventListener('visibilitychange', wake);
+  function poller(fn, ms) {
+    return setInterval(function () { if (!document.hidden && Date.now() - activeAt < IDLE_MS) fn(); }, ms);
+  }
+
   // ---------- 작은 도구 ----------
   function el(tag, attrs, kids) {
     var n = document.createElement(tag);
@@ -34,7 +46,13 @@
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ action: action, group: group, user: user, payload: payload || {} }),
-    }).then(function (r) { return r.json(); });
+    }).then(function (r) { return r.json(); }).then(function (data) {
+      if (action === 'state') {
+        var text = JSON.stringify(data);
+        if (text !== lastState) { lastState = text; activeAt = Date.now(); }
+      }
+      return data;
+    });
   }
   function fail(message) {
     show([el('h1', { text: '🎮 걸렸다봇' }), note('err', message)]);
@@ -211,7 +229,7 @@
     if (s.canPick) nodes.push(go);
     nodes.push(out);
     show(nodes);
-    timer = setInterval(function () {
+    timer = poller(function () {
       call('state').then(function (n) {
         if (!n.ok) return;
         if (n.view !== 'race-pick' || n.round !== s.round) return render(n);
@@ -694,7 +712,7 @@
     show([el('h1', { class: 'center', text: '🎫 제비뽑기' }), banner, grid, err, el('p', { class: 'muted center', text: '결과는 채팅방에도 알려져요.' })]);
     paint(first);
     setTimeout(function () { shuffled = true; grid.classList.remove('mixing'); paint(cur); }, 1600);
-    timer = setInterval(poll, 2500);
+    timer = poller(poll, 2500);
   }
 
   // ---------- 주사위 ----------
@@ -793,7 +811,7 @@
       banner, stage, spin || el('span'), note2,
     ]);
     paint(first);
-    timer = setInterval(poll, 2500);
+    timer = poller(poll, 2500);
   }
 
   load();
