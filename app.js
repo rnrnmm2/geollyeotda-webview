@@ -69,8 +69,11 @@
     }).catch(function () { fail('네트워크 오류예요. 잠시 뒤 다시 열어 주세요.'); });
   }
 
+  var namesMode = document.body.getAttribute('data-mode') === 'names';
+
   function render(s) {
-    var views = { 'updown-setup': viewUpdown, 'updown-guess': viewGuess, 'quiz-setup': viewQuiz, 'race-pick': viewPick, 'race-run': viewRace, 'wheel-run': viewWheel, 'trap-play': viewTrap, 'ladder-run': viewLadder, 'lots': viewLots, 'dice-roll': viewDice, 'pick-setup': viewPickSetup };
+    if (namesMode && s.view === 'pick-setup') return viewNames(s);
+    var views = { 'updown-setup': viewUpdown, 'updown-guess': viewGuess, 'quiz-setup': viewQuiz, 'race-pick': viewPick, 'race-run': viewRace, 'wheel-run': viewWheel, 'trap-play': viewTrap, 'ladder-run': viewLadder, 'lots': viewLots, 'dice-roll': viewDice, 'pick-setup': viewPickSetup, 'names-setup': viewNames };
     (views[s.view] || viewNone)(s);
   }
 
@@ -283,7 +286,8 @@
   function viewWheel(s) {
     return s.style === 'marble' ? viewMarble(s) : viewSpin(s);
   }
-  function verdict(mine, result) {
+  function verdict(mine, result, names) {
+    if (names) return el('div', { class: 'result bad', text: '😱 ' + names[result] + ' 걸렸어요!' });
     if (mine < 0) return el('div', { class: 'result', text: '구경 중이에요 👀' });
     return mine === result ? el('div', { class: 'result bad', text: '😱 내가 걸렸어요!' }) : el('div', { class: 'result good', text: '😮‍💨 이번엔 통과!' });
   }
@@ -310,7 +314,7 @@
         ctx.save(); ctx.translate(cx + Math.cos(am) * r * 0.68, cy + Math.sin(am) * r * 0.68); ctx.rotate(am + Math.PI / 2);
         ctx.font = Math.max(18, Math.min(34, 220 / n)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = '#222'; ctx.fillText(s.icons[i], 0, 0);
-        if (i === s.mine) { ctx.font = 'bold 13px sans-serif'; ctx.fillText('나', 0, 22); }
+        if (s.names || i === s.mine) { ctx.font = 'bold 12px sans-serif'; ctx.fillText(s.names ? s.names[i].slice(0, 4) : '나', 0, 22); }
         ctx.restore();
       }
       ctx.beginPath(); ctx.arc(cx, cy, r + 3, 0, Math.PI * 2); ctx.strokeStyle = '#5a4636'; ctx.lineWidth = 6; ctx.stroke();
@@ -330,7 +334,7 @@
         go.disabled = false;
         go.textContent = '다시 돌리기';
         confetti();
-        tail.appendChild(verdict(s.mine, s.result));
+        tail.appendChild(verdict(s.mine, s.result, s.names));
         tail.appendChild(el('p', { class: 'muted center', text: '채팅방에서 [결과 보기]를 누르면 모두에게 공개돼요.' }));
       });
     }
@@ -401,7 +405,7 @@
         ctx.beginPath(); ctx.arc(q.x, q.y, R, 0, 6.28); ctx.fillStyle = color(who, n); ctx.fill();
         if (who === s.mine) { ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke(); }
         ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText(s.icons[who], q.x, q.y + 1);
-        if (who === s.mine) { ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#ffd93b'; ctx.fillText('나', q.x, q.y - 18); }
+        if (s.names || who === s.mine) { ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = '#ffd93b'; ctx.fillText(s.names ? s.names[who].slice(0, 4) : '나', q.x, q.y - 18); }
       }
       ctx.restore();
 
@@ -419,7 +423,7 @@
       arrived.forEach(function (ball, k) {
         var lose = k === n - 1;
         ctx.fillStyle = lose ? '#ff6b6b' : '#cfd6ff';
-        ctx.fillText((lose ? '꼴찌 ' : (k + 1) + '등 ') + s.icons[owner[ball]] + (owner[ball] === s.mine ? ' 나' : ''), 8, 28 + k * 18);
+        ctx.fillText((lose ? '꼴찌 ' : (k + 1) + '등 ') + s.icons[owner[ball]] + (s.names ? ' ' + s.names[owner[ball]] : owner[ball] === s.mine ? ' 나' : ''), 8, 28 + k * 18);
       });
 
       // 남은 구슬이 2개 이하이고 결승선이 가까우면 느리게 보여준다
@@ -439,7 +443,7 @@
         else {
           raf = null;
           confetti();
-          tail.appendChild(verdict(s.mine, s.result));
+          tail.appendChild(verdict(s.mine, s.result, s.names));
           tail.appendChild(el('p', { class: 'muted center', text: '가장 늦게 들어온 구슬이 걸려요. 채팅방에서 [결과 보기]를 눌러요.' }));
           tail.appendChild(el('button', { class: 'btn ghost', text: '다시 보기', onclick: play }));
         }
@@ -492,6 +496,12 @@
       tail.textContent = '';
       animate(total, draw, function () {
         tail.appendChild(el('div', { class: 'result', text: '🥇 ' + s.animals[s.ranking[0]].icon + s.animals[s.ranking[0]].name + ' 우승!' }));
+        if (s.solo && s.mine !== null && s.mine !== undefined) { // 혼자 하면 등수만
+          tail.appendChild(el('div', { class: 'result good', text: '내 동물(' + s.animals[s.mine].icon + s.animals[s.mine].name + ')은 ' + (rank[s.mine] + 1) + '등!' }));
+          tail.appendChild(el('p', { class: 'muted center', text: '채팅방에서 [결과 보기]를 누르면 게임이 끝나요.' }));
+          tail.appendChild(el('button', { class: 'btn ghost', text: '다시 보기', onclick: play }));
+          return;
+        }
         if (loser !== null && loser !== undefined) {
           tail.appendChild(el('div', { class: 'result bad', text: '⚠️ 고른 동물 중 가장 늦게 들어온 동물: ' + s.animals[loser].icon + s.animals[loser].name + ' (' + (rank[loser] + 1) + '등)' }));
         }
@@ -509,6 +519,51 @@
 
   // ---------- 복불복: 악어이빨 / 후크선장 (직접 누르기) ----------
   // ---------- 사다리·제비뽑기 설정 ----------
+  // ---------- 직접 입력: 인원 수를 고르고 이름을 적어 바로 시작 (사다리·돌림판·핀볼게임) ----------
+  function viewNames(s) {
+    var picks = s.game === 'ladder' || s.game === 'lottery';
+    var title = s.game === 'ladder' ? '🪜 사다리 직접 입력' : s.game === 'lottery' ? '🎫 제비뽑기 직접 입력' : (s.style === 'marble' ? '🔮 핀볼게임 직접 입력' : '🎡 돌림판 직접 입력');
+    if (!s.isHost) return show([el('h1', { text: title }), note('err', '진행자만 입력할 수 있어요.')]);
+    var n = 4, k = 1, typed = [];
+    var count = el('b', { class: 'count' }), bads = el('b', { class: 'count' });
+    var list = el('div');
+    function stepper(label, onStep) {
+      return el('div', { class: 'stepper' }, [el('button', { class: 'btn ghost', type: 'button', text: '−', onclick: function () { onStep(-1); } }), label, el('button', { class: 'btn ghost', type: 'button', text: '+', onclick: function () { onStep(1); } })]);
+    }
+    function paint() {
+      k = Math.max(1, Math.min(n - 1, k));
+      count.textContent = n + '명';
+      bads.textContent = k + '명';
+      list.textContent = '';
+      for (var i = 0; i < n; i++) {
+        (function (i) {
+          var input = el('input', { type: 'text', maxlength: '10', placeholder: (i + 1) + '번', 'aria-label': (i + 1) + '번 이름' });
+          input.value = typed[i] || '';
+          input.addEventListener('input', function () { typed[i] = input.value; });
+          list.appendChild(input);
+        })(i);
+      }
+    }
+    var bad = el('input', { type: 'text', maxlength: '20', placeholder: '꽝', value: (picks && s.bad) || '' });
+    var out = el('div');
+    var go = el('button', { class: 'btn', type: 'button', text: '시작하기' });
+    go.addEventListener('click', function () {
+      go.disabled = true; out.textContent = '';
+      var names = [];
+      for (var i = 0; i < n; i++) names.push(typed[i] || '');
+      call('submit', { names: names, winners: k, bad: bad.value }).then(function (r) {
+        if (r.ok && r.state) return render(r.state);
+        go.disabled = false; out.appendChild(note('err', r.error || '시작하지 못했어요.'));
+      }).catch(function () { go.disabled = false; out.appendChild(note('err', '네트워크 오류예요.')); });
+    });
+    show([el('h1', { text: title }),
+      el('label', { text: '참여 인원 (2~15명)' }), stepper(count, function (d) { n = Math.max(2, Math.min(15, n + d)); paint(); }),
+      el('label', { text: '이름 (비워 두면 번호로 표시)' }), list]
+      .concat(picks ? [el('label', { text: '꽝 인원' }), stepper(bads, function (d) { k += d; paint(); }), el('label', { text: '꽝 문구 (예: 커피 쏘기!)' }), bad] : [])
+      .concat([go, out]));
+    paint();
+  }
+
   function viewPickSetup(s) {
     var title = s.game === 'ladder' ? '🪜 사다리 설정' : '🎫 제비뽑기 설정';
     if (!s.isHost) return show([el('h1', { text: title }), note('err', '진행자만 설정할 수 있어요.')]);
@@ -518,7 +573,7 @@
     function paint() {
       count.textContent = k + '명';
       var rest = s.players - k;
-      info.textContent = '지금 참가 ' + s.players + '명' + (rest > 0 ? ' → 꽝 ' + k + '명 / 패스 ' + rest + '명' : ' (꽝보다 많이 모여야 시작할 수 있어요)');
+      info.textContent = '지금 참가 ' + s.players + '명' + (rest > 0 || (s.players === 1 && k === 1) ? ' → 꽝 ' + k + '명 / 패스 ' + rest + '명' : ' (꽝보다 많이 모여야 시작할 수 있어요)');
     }
     function step(d) { k = Math.max(1, Math.min(14, k + d)); paint(); }
     var bad = el('input', { type: 'text', maxlength: '20', placeholder: '꽝', value: s.bad });
@@ -618,7 +673,7 @@
       for (c = 0; c < n; c++) {
         ctx.font = size + 'px sans-serif'; ctx.fillStyle = '#fff';
         ctx.fillText(s.icons[c], X(c), TOP - 24);
-        if (c === s.mine) { ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = '#ffd43b'; ctx.fillText('나', X(c), TOP - 6); }
+        if (s.names || c === s.mine) { ctx.font = 'bold ' + (n > 8 ? 9 : 12) + 'px sans-serif'; ctx.fillStyle = s.names ? '#555' : '#ffd43b'; ctx.fillText(s.names ? s.names[c].slice(0, n > 8 ? 2 : 4) : '나', X(c), TOP - 6); }
         var opened = done.some(function (p) { return ends[p] === c; });
         ctx.font = size + 'px sans-serif'; ctx.fillStyle = '#fff';
         ctx.fillText(opened ? (winAt[c] ? '💥' : '✅') : '🎁', X(c), BOTTOM + 24);
@@ -634,7 +689,7 @@
       animate(sec, function (t) { paint(total * clamp01(t / sec)); }, function () {
         done.push(p); running = null; paint();
         banner.className = 'result ' + (s.win[p] ? 'bad' : 'good');
-        banner.textContent = s.icons[p] + (p === s.mine ? ' (나)' : '') + (s.win[p] ? ' 💥 ' + s.bad : ' 😄 ' + s.pass);
+        banner.textContent = s.icons[p] + (s.names ? ' ' + s.names[p] : p === s.mine ? ' (나)' : '') + (s.win[p] ? ' 💥 ' + s.bad : ' 😄 ' + s.pass);
         if (s.win[p]) confetti();
       });
     }
@@ -647,7 +702,7 @@
     var allBtn = el('button', { class: 'btn ghost', type: 'button', text: '전체 보기', onclick: function () {
       if (running !== null) return;
       done = s.icons.map(function (_, i) { return i; }); paint();
-      var who = s.icons.filter(function (_, i) { return s.win[i]; }).join(' ');
+      var who = s.icons.map(function (icon, i) { return s.names ? icon + s.names[i] : icon; }).filter(function (_, i) { return s.win[i]; }).join(' ');
       banner.className = 'result bad'; banner.textContent = '💥 ' + s.bad + ': ' + who;
     } });
     var wrap = el('div', { class: 'ladder-wrap' }, [cv.c]);
@@ -660,7 +715,7 @@
   var SLIP_COLORS = ['#f7706b', '#4da3ec', '#8fcf4a', '#ffd23f', '#b98ae0', '#ff9f43', '#2fc7b0', '#f486bd', '#c9a27a', '#8d9cf5', '#e8e8e8', '#e0575b', '#5bbf72', '#f2b5a0', '#7fd3f0'];
 
   function viewLots(first) {
-    var cur = first, busy = false, shuffled = false;
+    var cur = first, busy = false, shuffled = false, last = '';
     var grid = el('div', { class: 'lots mixing' });
     var banner = el('div', { class: 'result', text: '쪽지를 섞는 중…' });
     var err = el('div');
@@ -676,13 +731,18 @@
           var b = el('button', { type: 'button', class: 'slip' + (known ? ' open' : '') + (st.mine === num ? ' mine' : ''), 'aria-label': (num + 1) + '번 쪽지' });
           b.style.background = SLIP_COLORS[st.colors[num] % SLIP_COLORS.length];
           b.style.animationDelay = (num % 5) * 0.07 + 's';
-          b.textContent = known ? (opened[num] ? '😭\n꽝' : '😄\n패스') : String(num + 1);
+          b.textContent = known ? (opened[num] ? '😭\n꽝' : '😄\n패스') + (st.owners && st.owners[num] ? '\n' + st.owners[num].slice(0, 4) : '') : String(num + 1);
           b.disabled = known || !shuffled || !st.isPlayer || st.mine !== null || busy;
           b.addEventListener('click', function () { pick(num); });
           grid.appendChild(b);
         })(i);
       }
       if (!shuffled) return;
+      if (st.owners) { // 직접 입력: 적어 넣은 순서대로 한 명씩 뽑는다
+        banner.className = 'result';
+        banner.textContent = (last ? last + ' · ' : '') + (st.turn ? '👉 ' + st.turn + ' 차례' : '모두 뽑았어요!');
+        return;
+      }
       if (st.mine !== null) {
         var win = opened[st.mine];
         banner.className = 'result ' + (win ? 'bad' : 'good');
@@ -699,8 +759,15 @@
         busy = false; err.textContent = '';
         if (!r.ok) { err.appendChild(note('err', r.error || '뽑지 못했어요.')); return poll(); }
         if (r.win) confetti();
+        var owners;
+        if (cur.owners) {
+          last = cur.turn + ' → ' + (r.win ? cur.bad : cur.pass);
+          owners = {};
+          Object.keys(cur.owners).forEach(function (k) { owners[k] = cur.owners[k]; });
+          owners[num] = cur.turn;
+        }
         // 마지막 사람이 뽑으면 게임이 정리돼 상태가 없으므로, 받은 결과로 화면을 채운다
-        paint(r.state && r.state.view === 'lots' ? r.state : { count: cur.count, colors: cur.colors, opened: cur.opened.concat([{ i: num, win: r.win }]), mine: num, isPlayer: true, bad: cur.bad, pass: cur.pass });
+        paint(r.state && r.state.view === 'lots' ? r.state : { count: cur.count, colors: cur.colors, opened: cur.opened.concat([{ i: num, win: r.win }]), mine: num, isPlayer: true, owners: owners, turn: null, bad: cur.bad, pass: cur.pass });
       }).catch(function () { busy = false; err.appendChild(note('err', '네트워크 오류예요.')); });
     }
     function poll() {
