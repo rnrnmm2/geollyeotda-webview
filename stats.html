@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>이용 통계</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    h2 { margin-top: 24px; font-size: 16px; }
+    .sum { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .sum div { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: var(--card); }
+    .sum b { display: block; font-size: 22px; }
+  </style>
+</head>
+<body>
+  <main id="app"><p class="muted">불러오는 중…</p></main>
+  <script>
+  (function () {
+    'use strict';
+    var NAMES = { ladder: '사다리', lottery: '제비뽑기', wheel: '돌림판', marble: '핀볼게임', dice: '주사위', updown: '업다운', race: '동물달리기', chosung: '초성게임', quiz: '퀴즈출제', croc: '악어이빨', hook: '후크선장' };
+    var app = document.getElementById('app');
+    var key = new URLSearchParams(location.hash.slice(1)).get('k');
+    function el(tag, text, cls) { var n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; }
+    function table(head, rows) {
+      var t = el('table');
+      [head].concat(rows).forEach(function (r, i) {
+        var tr = el('tr');
+        r.forEach(function (c) { tr.appendChild(el(i ? 'td' : 'th', c)); });
+        t.appendChild(tr);
+      });
+      return t;
+    }
+    function fail(m) { app.textContent = ''; app.appendChild(el('div', m, 'msg err')); }
+    if (!key) return fail('통계보기 바로가기로 열어 주세요.');
+    fetch('https://redgtcgsqvfyywjrhdsf.supabase.co/functions/v1/webview-api', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'stats', key: key })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.ok) return fail(d.error);
+      var s = d.stats;
+      var today = s.daily[0] || {};
+      app.textContent = '';
+      app.appendChild(el('h1', '📊 이용 통계'));
+      var sum = el('div', undefined, 'sum');
+      [['최근 30일 방', s.rooms], ['최근 30일 사람', s.users], ['이틀 넘게 쓴 방', s.returning], ['깨비 키우는 사람', s.pets], ['오늘 방', today.rooms || 0], ['오늘 사람', today.users || 0]].forEach(function (x) {
+        var box = el('div', x[0]); box.appendChild(el('b', Number(x[1]).toLocaleString('ko-KR'))); sum.appendChild(box);
+      });
+      app.appendChild(sum);
+      app.appendChild(el('p', s.since ? '방·사람·게임 기록은 ' + s.since + '부터예요.' : '방·사람·게임 기록이 아직 없어요. 게임을 하면 쌓여요.', 'muted'));
+      app.appendChild(el('h2', '게임별 (최근 30일)'));
+      app.appendChild(table(['게임', '시작', '끝냄', '완료율'], s.games.map(function (g) {
+        return [NAMES[g.game] || g.game, g.started, g.done, g.started ? Math.min(100, Math.round(g.done / g.started * 100)) + '%' : '-'];
+      })));
+      app.appendChild(el('h2', '날짜별'));
+      app.appendChild(table(['날짜', '메시지', '방', '사람', '시작', '끝냄', '초대'], s.daily.map(function (x) {
+        return [x.day.slice(5), x.msg, x.rooms || '-', x.users || '-', x.started, x.done, x.invited];
+      })));
+    }).catch(function () { fail('네트워크 오류예요.'); });
+  })();
+  </script>
+</body>
+</html>
