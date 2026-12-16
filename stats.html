@@ -57,7 +57,7 @@
       })));
       app.appendChild(el('h2', '날짜별'));
       app.appendChild(table(['날짜', '메시지', '방', '사람', '시작', '끝냄', '초대'], s.daily.map(function (x) {
-        return [x.day.slice(5), x.msg, x.rooms || '-', x.users || '-', x.started, x.done, x.invited];
+        return [x.day.slice(5), x.msg, x.rooms || '-', x.users || '-', x.rooms ? x.started : '-', x.rooms ? x.done : '-', x.rooms ? x.invited : '-'];
       })));
     }).catch(function () { fail('네트워크 오류예요.'); });
   })();
