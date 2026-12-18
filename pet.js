@@ -9,7 +9,7 @@
   var tab = 'forms';
   var busy = false;
   var last = null;
-  var FX = { feed: '🍚', wash: '🫧', train: '💪', poop: '✨', revive: '💫', find: '🏃', lost: '🔍', egg: '🥚', leave: '👋', enhance: '🔨', combine: '🛠️', checkin: '🪙' };
+  var FX = { feed: '🍚', wash: '🫧', train: '💪', poop: '✨', revive: '💫', find: '🏃', lost: '🔍', egg: '🥚', leave: '👋', enhance: '🔨', combine: '🛠️', checkin: '🪙', sleep: '💤' };
 
   function el(tag, attrs, kids) {
     var n = document.createElement(tag);
@@ -98,8 +98,14 @@
       return el('button', { class: tab === id ? 'on' : '', text: label, onclick: function () { tab = id; draw(); } });
     }
     var extra = '';
-    var tabs = el('div', { class: 'tabs' }, [tabButton('forms', '진화'), tabButton('treasures', '보물'), tabButton('goods', '수집'), tabButton('craft', '조합')]);
+    var tabs = el('div', { class: 'tabs' }, [tabButton('forms', '진화'), tabButton('treasures', '보물'), tabButton('goods', '수집'), tabButton('craft', '조합'), tabButton('nicks', '호칭')]);
     if (tab === 'treasures' && p.ad) extra = '광고로 엽전을 받으려면 채팅방에서 [보물강화] → [광고 보고 엽전]을 눌러 주세요. (오늘 ' + p.adCoinsLeft + '번 남음)';
+    if (tab === 'nicks') {
+      var got = p.nicks.filter(function (n) { return n.have; }).length;
+      return [tabs, el('p', { class: 'muted', text: '평소와 다르게 돌보면 얻어요 · ' + got + ' / ' + p.nicks.length + '개 (가장 최근에 얻은 호칭이 이름 앞에 붙어요)' })].concat(p.nicks.map(function (n) {
+        return el('div', { class: 'card rec' }, [el('div', {}, [el('b', { text: n.have ? n.icon + ' ' + n.name : '❔ ???' }), el('div', { class: 'muted', text: n.have ? n.how : '아직 못 찾았어요' })])]);
+      }));
+    }
     if (tab === 'craft') return [tabs, el('p', { class: 'muted', text: '놀이 수집으로 모은 재료로 만들어요. 실패해도 재료는 사라지고, 가진 수가 많을수록 성공 확률이 내려가요. 가지고 있으면 대결 힘이 세져요.' })].concat(recipes(p));
     if (tab === 'goods') return [tabs, el('p', { class: 'muted', text: '채팅방에서 게임을 끝까지 하면 모여요 (게임마다 하루 10번)' })].concat(goods(p.goods));
     var list = tab === 'forms' ? p.forms : p.treasures;
@@ -129,7 +135,7 @@
     var p = last.pet;
     var img = el('img', { src: 'img/' + p.image + '.png', alt: p.name });
     var stage = el('div', { class: 'stage' }, [img, p.poop ? el('div', { class: 'poop', text: new Array(p.poop + 1).join('💩') }) : null]);
-    var nodes = [el('h1', { text: p.name + ' (' + p.gen + '대)' }), stage];
+    var nodes = [el('h1', { text: (p.nick ? p.nick + ' ' : '') + p.name + ' (' + p.gen + '대)' }), stage];
     nodes.push(el('p', { class: 'muted center', text: '⚔️ 힘 ' + p.power + ' · ' + p.fight.win + '승 ' + p.fight.lose + '패 · 오늘 대결 ' + p.fight.left + '번 남음 (채팅방에서 [깨비대결])' }));
     var checkin = el('button', { class: 'btn ghost', text: p.checkedIn ? '✅ 오늘 출석 완료 (연속 ' + p.streak + '일) · 🪙 ' + p.coins : '출석체크하고 엽전 받기 (🪙 ' + p.coins + ')', onclick: function () { send('checkin'); } });
     checkin.disabled = p.checkedIn;
@@ -143,10 +149,10 @@
       nodes.push(el('div', { class: 'msg err', text: '💢 삐져서 가출했어요. 사흘이 지나면 스스로 돌아와요.' }));
       nodes = nodes.concat(recover(p, 'find', '깨비찾기'));
     } else {
-      nodes.push(el('div', { class: 'card' }, [gauge('포만감', p.full), gauge('청결', p.clean), gauge('기력', p.energy)]));
+      nodes.push(el('div', { class: 'card' }, [gauge('포만감', p.full), gauge('청결', p.clean), gauge('기력', p.energy), p.sleeping ? el('p', { class: 'muted center', text: '😴 쿨쿨 자는 중 (기력은 빨리 차고, 배는 빨리 꺼져요)' }) : null]));
       nodes.push(el('div', { class: 'acts' }, [
         act('feed', '🍚', '먹이', p.can.feed), act('wash', '🫧', '씻기', p.can.wash),
-        act('train', '💪', '운동', p.can.train), act('poop', '🧹', '치우기', p.poop > 0),
+        act('train', '💪', '운동', p.can.train), act('sleep', '😴', '잠자기', p.can.sleep), act('poop', '🧹', '치우기', p.can.poop),
       ]));
       if (p.lost) {
         nodes.push(el('p', { class: 'muted center', text: '😢 ' + p.lost + ' 잃어버렸어요' }));
