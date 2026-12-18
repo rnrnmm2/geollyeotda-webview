@@ -41,7 +41,7 @@
       if (!d.ok) return fail(d.error || '불러오지 못했어요.');
       last = d;
       draw(cmd);
-    }).catch(function () { busy = false; fail('네트워크 오류예요.'); });
+    }).catch(function (e) { busy = false; if (window.console) console.error(e); fail(e instanceof TypeError && /fetch|network|Failed/i.test(String(e.message)) ? '네트워크 오류예요.' : '화면을 그리지 못했어요. 다시 시도해 주세요.'); });
   }
 
   function gauge(label, value) {
@@ -165,7 +165,7 @@
       }
     }
     app.textContent = '';
-    nodes.concat(dex(p)).forEach(function (n) { app.appendChild(n); });
+    nodes.concat(dex(p)).forEach(function (n) { if (n) app.appendChild(n); });
     // 먹이 주기 같은 행동이 통했을 때만 움직임을 보여 준다
     if (cmd && FX[cmd] && !/안 |못 |없어요|이미|모자라|최대|까지만/.test(last.message)) {
       img.className = 'hop';
