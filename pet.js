@@ -102,8 +102,9 @@
     if (tab === 'treasures' && p.ad) extra = '광고로 엽전을 받으려면 채팅방에서 [보물강화] → [광고 보고 엽전]을 눌러 주세요. (오늘 ' + p.adCoinsLeft + '번 남음)';
     if (tab === 'nicks') {
       var got = p.nicks.filter(function (n) { return n.have; }).length;
-      return [tabs, el('p', { class: 'muted', text: '평소와 다르게 돌보면 얻어요 · ' + got + ' / ' + p.nicks.length + '개 (가장 최근에 얻은 호칭이 이름 앞에 붙어요)' })].concat(p.nicks.map(function (n) {
-        return el('div', { class: 'card rec' }, [el('div', {}, [el('b', { text: n.have ? n.icon + ' ' + n.name : '❔ ???' }), el('div', { class: 'muted', text: n.have ? n.how : '아직 못 찾았어요' })])]);
+      return [tabs, el('p', { class: 'muted', text: '평소와 다르게 돌보면 얻어요 · ' + got + ' / ' + p.nicks.length + '개 (얻은 호칭은 골라서 달 수 있어요)' })].concat(p.nicks.map(function (n) {
+        var pick = n.have ? el('button', { class: 'btn', text: n.on ? '떼기' : '달기', onclick: function () { send('nick', n.on ? '해제' : n.name); } }) : null;
+        return el('div', { class: 'card rec' }, [el('div', {}, [el('b', { text: n.have ? n.icon + ' ' + n.name + (n.on ? ' (다는 중)' : '') : '❔ ???' }), el('div', { class: 'muted', text: n.have ? n.how : '아직 못 찾았어요' })]), pick]);
       }));
     }
     if (tab === 'craft') return [tabs, el('p', { class: 'muted', text: '놀이 수집으로 모은 재료로 만들어요. 실패해도 재료는 사라지고, 가진 수가 많을수록 성공 확률이 내려가요. 가지고 있으면 대결 힘이 세져요.' })].concat(recipes(p));
